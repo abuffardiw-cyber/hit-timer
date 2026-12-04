@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>HIIT Custom Timer</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#0a0a0b">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="HIIT Timer">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<style>
+:root{box-sizing:border-box;--bg:#0a0a0b;--card:#161618;--line:#2a2a2e;--tx:#f4f4f5;--mut:#8b8b93;--work:#22c55e;--rest:#f59e0b;--round:#3b82f6;color-scheme:dark;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+*,*::before,*::after{box-sizing:inherit}
+html,body{margin:0;min-height:100%;background:var(--bg);color:var(--tx);font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;border:0;border-radius:12px;background:var(--line);padding:.7rem 1rem;font-weight:600}
+button:active{transform:scale(.97)}
+button.pri{background:var(--work);color:#04210f}
+button.dng{color:#f87171}
+.wrap{max-width:720px;margin:0 auto;padding:1.2rem}
+h1{font-size:1.3rem;margin:.2rem 0 1rem;letter-spacing:.02em}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:1rem;margin-bottom:1rem}
+.row{display:flex;gap:.5rem;align-items:center;flex-wrap:wrap}
+.grow{flex:1;min-width:0}
+input[type=text],input[type=number],select{background:#0f0f11;border:1px solid var(--line);border-radius:10px;padding:.6rem .7rem;width:100%}
+input[type=number]{width:3.6rem;text-align:center;padding:.6rem .2rem}
+label.l{display:block;font-size:.75rem;color:var(--mut);margin:.2rem 0 .3rem;text-transform:uppercase;letter-spacing:.06em}
+.ex{display:grid;grid-template-columns:auto 1fr;gap:.5rem .6rem;align-items:center;padding:.7rem;border:1px solid var(--line);border-radius:12px;margin-bottom:.5rem;background:#101012}
+.ex.over{border-color:var(--work)}
+.hd{cursor:grab;color:var(--mut);font-size:1.3rem;user-select:none;padding:0 .3rem}
+.ti{display:flex;align-items:center;gap:.2rem}
+.ti span{color:var(--mut)}
+.sm{padding:.45rem .7rem;font-size:.85rem}
+.big{font-size:1.2rem;padding:1rem;width:100%;border-radius:16px}
+.tot{font-size:2rem;font-weight:700;font-variant-numeric:tabular-nums}
+.run{height:calc(100vh - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));height:calc(100dvh - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));overflow:hidden;display:flex;flex-direction:column;justify-content:space-between;gap:.5rem;padding:.9rem;text-align:center;background:color-mix(in srgb,var(--c) 16%,#0a0a0b);transition:background .4s}
+.badge{display:inline-block;background:var(--c);color:#06120a;font-weight:800;letter-spacing:.14em;padding:.4rem 1.1rem;border-radius:99px}
+.ename{font-size:clamp(1.3rem,min(5vw,4.5dvh),2.6rem);font-weight:700;margin:.4rem 0 0}
+.clock{font-size:min(26vw,18vh);font-size:min(26vw,18dvh);font-weight:800;line-height:1;font-variant-numeric:tabular-nums;color:var(--c)}
+.bar{height:12px;background:#ffffff1c;border-radius:99px;overflow:hidden;max-width:700px;margin:.7rem auto}
+.bar>i{display:block;height:100%;background:var(--c)}
+.ctl{display:grid;grid-template-columns:1fr 1fr;gap:.5rem;max-width:700px;margin:0 auto;width:100%}
+.ctl button{padding:.9rem;font-size:1rem}
+.ctl .full{grid-column:1/-1}
+.mut{color:var(--mut)}
+@media (max-height:520px){.ctl{grid-template-columns:repeat(4,1fr)}.clock{font-size:min(20vw,34dvh)}.ctl button{padding:.7rem;font-size:.85rem}}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/htm@3.1.1/dist/htm.umd.js"></script>
+<script>
+const {useState,useEffect,useRef}=React;
+const html=htm.bind(React.createElement);
+const uid=()=>Math.random().toString(36).slice(2,9);
+const fmt=s=>{s=Math.max(0,Math.ceil(s-1e-9));return String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0')};
+const sample=()=>({id:uid(),name:'Rutina de ejemplo',rounds:4,roundRest:90,ex:[['Burpees',60,10],['Saltar cuerda',120,10],['Remo',90,10],['Abdominales',60,0]].map(([name,dur,rest])=>({id:uid(),name,dur,rest}))});
+const load=()=>{try{const d=JSON.parse(localStorage.getItem('hiit.v1'));if(d&&d.list&&d.list.length)return d}catch(e){}const s=sample();return{list:[s],cur:s.id}};
+const save=d=>{try{localStorage.setItem('hiit.v1',JSON.stringify(d))}catch(e){}};
+
+/* Fases: WORK / REST / ROUND REST. El ultimo ejercicio de cada ronda usa el descanso de ronda. */
+function build(r){const p=[];for(let k=1;k<=r.rounds;k++)r.ex.forEach((e,i)=>{p.push({t:'WORK',n:e.name||'Ejercicio',d:e.dur,k});const last=i===r.ex.length-1;const fin=last&&k===r.rounds;if(!fin&&e.rest>0)p.push({t:'REST',n:'Descanso',d:e.rest,k});if(last&&k<r.rounds&&r.roundRest>0)p.push({t:'ROUND REST',n:'Descanso de ronda',d:r.roundRest,k})});return p.filter(x=>x.d>0)}
+const total=r=>build(r).reduce((a,p)=>a+p.d,0);
+
+let ac;
+const beep=(f,d=.15,n=1)=>{try{ac=ac||new(window.AudioContext||window.webkitAudioContext)();if(ac.state==='suspended')ac.resume();for(let i=0;i<n;i++){const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=f;o.connect(g);g.connect(ac.destination);const t=ac.currentTime+i*(d+.08);g.gain.setValueAtTime(.3,t);g.gain.exponentialRampToValueAtTime(.001,t+d);o.start(t);o.stop(t+d)}}catch(e){}};
+const say=s=>{try{const u=new SpeechSynthesisUtterance(s);u.lang='es-MX';speechSynthesis.cancel();speechSynthesis.speak(u)}catch(e){}};
+
+function TimeInput({v,on,dis}){
+  const m=Math.floor(v/60),s=v%60;
+  const set=(mm,ss)=>on(Math.min(5999,Math.max(0,mm*60+Math.min(59,Math.max(0,ss)))));
+  const num=e=>parseInt(e.target.value,10)||0;
+  return html`<div class="ti"><input type="number" min="0" disabled=${dis} value=${m} onFocus=${e=>e.target.select()} onChange=${e=>set(num(e),s)} aria-label="minutos"/><span>:</span><input type="number" min="0" max="59" disabled=${dis} value=${String(s).padStart(2,'0')} onFocus=${e=>e.target.select()} onChange=${e=>set(m,num(e))} aria-label="segundos"/></div>`;
+}
+
+function Timer({r,sound,voice,onExit}){
+  const P=useRef(build(r)).current;
+  const S=useRef({i:0,start:Date.now(),paused:false,pa:0,warn:false,active:0,last:Date.now(),done:false}).current;
+  const [v,setV]=useState({i:0,rem:P[0].d,paused:false,done:false,tot:0});
+  const nextName=i=>{const x=P.slice(i+1).find(p=>p.t==='WORK');return x?x.n:null};
+  const cue=i=>{const p=P[i],nx=nextName(i);
+    if(sound){if(p.t==='WORK')beep(880,.18,2);else if(p.t==='REST')beep(440,.25,1);else beep(520,.2,3)}
+    if(voice){if(p.t==='WORK')say(p.n);else say((p.t==='REST'?'Descanso. ':'Descanso de ronda. ')+(nx?'Siguiente: '+nx:''))}};
+  const finish=()=>{S.done=true;if(sound)beep(1000,.22,4);if(voice)say('Entrenamiento completado')};
+  const go=i=>{if(i>=P.length){finish();return}S.i=i;S.start=Date.now();S.pa=0;S.warn=false;cue(i)};
+  const tick=()=>{
+    const now=Date.now();
+    if(!S.paused&&!S.done)S.active+=now-S.last;S.last=now;
+    if(!S.done&&!S.paused){
+      let moved=-1;
+      while(!S.done&&now-S.start>=P[S.i].d*1000){S.start+=P[S.i].d*1000;S.i++;S.warn=false;if(S.i>=P.length){finish();break}moved=S.i}
+      if(moved>=0&&!S.done)cue(moved);
+    }
+    let rem=0;
+    if(!S.done){const ph=P[S.i];rem=(ph.d*1000-(S.paused?S.pa:now-S.start))/1000;
+      if(!S.paused&&ph.t==='WORK'&&ph.d>=15&&rem<=10&&!S.warn){S.warn=true;if(sound)beep(700,.12,2);if(voice)say('Diez segundos')}}
+    setV({i:Math.min(S.i,P.length-1),rem,paused:S.paused,done:S.done,tot:S.active});
+  };
+  useEffect(()=>{
+    cue(0);
+    const iv=setInterval(tick,150),vis=()=>tick();
+    document.addEventListener('visibilitychange',vis);
+    let wl;try{navigator.wakeLock&&navigator.wakeLock.request('screen').then(x=>wl=x).catch(()=>{})}catch(e){}
+    return()=>{clearInterval(iv);document.removeEventListener('visibilitychange',vis);try{wl&&wl.release()}catch(e){};try{speechSynthesis.cancel()}catch(e){}};
+  },[]);
+  const pause=()=>{S.pa=Date.now()-S.start;S.paused=true;tick()};
+  const resume=()=>{S.paused=false;S.start=Date.now()-S.pa;S.last=Date.now();tick()};
+  const skip=()=>{const was=S.paused;go(S.i+1);if(was&&!S.done){S.paused=true;S.pa=0}tick()};
+  const restart=()=>{S.start=Date.now();S.pa=0;S.warn=false;S.last=Date.now();tick()};
+  if(v.done)return html`<div class="run" style=${{'--c':'#22c55e'}}><div></div><div><div class="ename">¡Entrenamiento completado!</div><div class="clock" style=${{fontSize:'clamp(3.5rem,18vw,9rem)'}}>${fmt(v.tot/1000)}</div><p class="mut">Duración total · ${r.rounds} ${r.rounds===1?'ronda':'rondas'}</p></div><div class="ctl"><button class="pri" onClick=${()=>onExit(true)}>REPETIR</button><button onClick=${()=>onExit(false)}>VOLVER</button></div></div>`;
+  const ph=P[v.i],col=ph.t==='WORK'?'var(--work)':ph.t==='REST'?'var(--rest)':'var(--round)',nx=nextName(v.i);
+  const pct=Math.min(100,100*(1-v.rem/ph.d));
+  return html`<div class="run" style=${{'--c':col}}>
+    <div><span class="badge">${ph.t}</span><div class="mut" style=${{marginTop:'.7rem'}}>Ronda ${ph.k} / ${r.rounds}</div><div class="ename">${ph.n}</div></div>
+    <div><div class="clock">${fmt(v.rem)}</div><div class="bar"><i style=${{width:pct+'%'}}></i></div><div class="mut">Siguiente: <b style=${{color:'var(--tx)'}}>${nx||'¡Último!'}</b></div></div>
+    <div class="ctl">
+      ${v.paused?html`<button class="pri" onClick=${resume}>RESUME</button>`:html`<button onClick=${pause}>PAUSE</button>`}
+      <button onClick=${skip}>SKIP</button>
+      <button onClick=${restart}>RESTART</button>
+      <button class="dng" onClick=${()=>onExit(false)}>END WORKOUT</button>
+    </div></div>`;
+}
+
+function App(){
+  const [d,setD]=useState(load);
+  const [run,setRun]=useState(0);
+  const [sound,setSound]=useState(true),[voice,setVoice]=useState(false);
+  const drag=useRef(null),[over,setOver]=useState(null);
+  useEffect(()=>save(d),[d]);
+  const r=d.list.find(x=>x.id===d.cur)||d.list[0];
+  const upd=p=>setD(s=>({...s,list:s.list.map(x=>x.id===r.id?{...x,...p}:x)}));
+  const updEx=(id,p)=>upd({ex:r.ex.map(e=>e.id===id?{...e,...p}:e)});
+  const move=(from,to)=>{if(from<0||to<0||to>=r.ex.length||from===to)return;const a=[...r.ex];const[x]=a.splice(from,1);a.splice(to,0,x);upd({ex:a})};
+  const add=n=>setD(s=>({list:[...s.list,n],cur:n.id}));
+  const newR=()=>add({id:uid(),name:'Nueva rutina',rounds:3,roundRest:60,ex:[{id:uid(),name:'Ejercicio 1',dur:45,rest:15}]});
+  const dup=()=>add({...r,id:uid(),name:r.name+' (copia)',ex:r.ex.map(e=>({...e,id:uid()}))});
+  const del=()=>{if(!confirm('¿Eliminar "'+r.name+'"?'))return;setD(s=>{const l=s.list.filter(x=>x.id!==r.id);if(!l.length){const n=sample();return{list:[n],cur:n.id}}return{list:l,cur:l[0].id}})};
+  if(run)return html`<${Timer} key=${run} r=${r} sound=${sound} voice=${voice} onExit=${again=>setRun(again?run+1:0)}/>`;
+  const T=total(r),ok=r.ex.length>0&&T>0;
+  return html`<div class="wrap">
+    <h1>HIIT Custom Timer</h1>
+    <div class="card">
+      <label class="l">Rutina guardada</label>
+      <div class="row"><select class="grow" value=${r.id} onChange=${e=>setD({...d,cur:e.target.value})}>${d.list.map(x=>html`<option value=${x.id}>${x.name}</option>`)}</select>
+        <button class="sm" onClick=${newR}>Nueva</button><button class="sm" onClick=${dup}>Duplicar</button><button class="sm dng" onClick=${del}>Eliminar</button></div>
+      <div style=${{height:'.6rem'}}></div>
+      <label class="l">Nombre del entrenamiento</label>
+      <input type="text" value=${r.name} key=${r.id} onChange=${e=>upd({name:e.target.value})} onBlur=${e=>{if(!e.target.value.trim())upd({name:'Sin nombre'})}}/>
+      <div class="row" style=${{marginTop:'.8rem',gap:'1.5rem'}}>
+        <div><label class="l">Rondas</label><input type="number" min="1" max="99" value=${r.rounds} onFocus=${e=>e.target.select()} onChange=${e=>upd({rounds:Math.min(99,Math.max(1,parseInt(e.target.value,10)||1))})}/></div>
+        <div><label class="l">Descanso extra entre rondas</label><${TimeInput} v=${r.roundRest} on=${v=>upd({roundRest:v})}/></div>
+      </div>
+    </div>
+    <div class="card">
+      <label class="l">Ejercicios (arrastra ☰ o usa las flechas)</label>
+      ${r.ex.map((e,i)=>{const last=i===r.ex.length-1;return html`<div class=${'ex'+(over===e.id?' over':'')} key=${e.id} draggable="true"
+        onDragStart=${()=>drag.current=i} onDragOver=${ev=>{ev.preventDefault();setOver(e.id)}} onDragLeave=${()=>setOver(null)}
+        onDrop=${ev=>{ev.preventDefault();setOver(null);move(drag.current,i)}} onDragEnd=${()=>setOver(null)}>
+        <span class="hd">☰</span>
+        <input type="text" placeholder="Nombre del ejercicio" value=${e.name} onChange=${ev=>updEx(e.id,{name:ev.target.value})}/>
+        <span></span>
+        <div class="row" style=${{gap:'1rem'}}>
+          <div><label class="l">Duración</label><${TimeInput} v=${e.dur} on=${v=>updEx(e.id,{dur:v})}/></div>
+          <div><label class="l">Descanso</label><${TimeInput} v=${e.rest} on=${v=>updEx(e.id,{rest:v})}/></div>
+          <div class="row" style=${{marginLeft:'auto'}}><button class="sm" onClick=${()=>move(i,i-1)} aria-label="Subir">▲</button><button class="sm" onClick=${()=>move(i,i+1)} aria-label="Bajar">▼</button><button class="sm dng" onClick=${()=>upd({ex:r.ex.filter(x=>x.id!==e.id)})} aria-label="Eliminar">✕</button></div>
+        </div></div>`})}
+      <button class="sm" onClick=${()=>upd({ex:[...r.ex,{id:uid(),name:'Ejercicio '+(r.ex.length+1),dur:45,rest:15}]})}>+ Agregar ejercicio</button>
+    </div>
+    <div class="card">
+      <div class="row"><label class="row"><input type="checkbox" checked=${sound} onChange=${e=>setSound(e.target.checked)}/> Sonidos</label><label class="row"><input type="checkbox" checked=${voice} onChange=${e=>setVoice(e.target.checked)}/> Voz</label>
+        <div style=${{marginLeft:'auto',textAlign:'right'}}><div class="mut" style=${{fontSize:'.75rem'}}>DURACIÓN TOTAL ESTIMADA</div><div class="tot">${fmt(T)}</div></div></div>
+    </div>
+    <button class="pri big" disabled=${!ok} onClick=${()=>setRun(1)}>START</button>
+    <p class="mut" style=${{fontSize:'.8rem',textAlign:'center'}}>Los cambios se guardan automáticamente en este navegador.</p>
+  </div>`;
+}
+ReactDOM.createRoot(document.getElementById('root')).render(html`<${App}/>`);
+</script>
+<script>if('serviceWorker' in navigator&&location.protocol.indexOf('http')===0)addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){})})</script>
+</body>
+</html>
