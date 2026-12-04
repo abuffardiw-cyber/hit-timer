@@ -37,16 +37,17 @@ label.l{display:block;font-size:.75rem;color:var(--mut);margin:.2rem 0 .3rem;tex
 .sm{padding:.45rem .7rem;font-size:.85rem}
 .big{font-size:1.2rem;padding:1rem;width:100%;border-radius:16px}
 .tot{font-size:2rem;font-weight:700;font-variant-numeric:tabular-nums}
-.run{min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;justify-content:space-between;padding:1.2rem;text-align:center;background:color-mix(in srgb,var(--c) 16%,#0a0a0b);transition:background .4s}
+.run{height:calc(100vh - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));height:calc(100dvh - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));overflow:hidden;display:flex;flex-direction:column;justify-content:space-between;gap:.5rem;padding:.9rem;text-align:center;background:color-mix(in srgb,var(--c) 16%,#0a0a0b);transition:background .4s}
 .badge{display:inline-block;background:var(--c);color:#06120a;font-weight:800;letter-spacing:.14em;padding:.4rem 1.1rem;border-radius:99px}
-.ename{font-size:clamp(1.6rem,6vw,3rem);font-weight:700;margin:.8rem 0 0}
-.clock{font-size:clamp(5.5rem,30vw,17rem);font-weight:800;line-height:1;font-variant-numeric:tabular-nums;color:var(--c)}
-.bar{height:14px;background:#ffffff1c;border-radius:99px;overflow:hidden;max-width:700px;margin:1rem auto}
+.ename{font-size:clamp(1.3rem,min(5vw,4.5dvh),2.6rem);font-weight:700;margin:.4rem 0 0}
+.clock{font-size:min(26vw,18vh);font-size:min(26vw,18dvh);font-weight:800;line-height:1;font-variant-numeric:tabular-nums;color:var(--c)}
+.bar{height:12px;background:#ffffff1c;border-radius:99px;overflow:hidden;max-width:700px;margin:.7rem auto}
 .bar>i{display:block;height:100%;background:var(--c)}
-.ctl{display:grid;grid-template-columns:1fr 1fr;gap:.6rem;max-width:700px;margin:0 auto;width:100%}
-.ctl button{padding:1.2rem;font-size:1.1rem}
+.ctl{display:grid;grid-template-columns:1fr 1fr;gap:.5rem;max-width:700px;margin:0 auto;width:100%}
+.ctl button{padding:.9rem;font-size:1rem}
 .ctl .full{grid-column:1/-1}
 .mut{color:var(--mut)}
+@media (max-height:520px){.ctl{grid-template-columns:repeat(4,1fr)}.clock{font-size:min(20vw,34dvh)}.ctl button{padding:.7rem;font-size:.85rem}}
 </style>
 </head>
 <body>
@@ -64,7 +65,7 @@ const load=()=>{try{const d=JSON.parse(localStorage.getItem('hiit.v1'));if(d&&d.
 const save=d=>{try{localStorage.setItem('hiit.v1',JSON.stringify(d))}catch(e){}};
 
 /* Fases: WORK / REST / ROUND REST. El ultimo ejercicio de cada ronda usa el descanso de ronda. */
-function build(r){const p=[];for(let k=1;k<=r.rounds;k++)r.ex.forEach((e,i)=>{p.push({t:'WORK',n:e.name||'Ejercicio',d:e.dur,k});const last=i===r.ex.length-1;const rd=last?(k<r.rounds?r.roundRest:0):e.rest;if(rd>0)p.push({t:last?'ROUND REST':'REST',n:last?'Descanso de ronda':'Descanso',d:rd,k})});return p.filter(x=>x.d>0)}
+function build(r){const p=[];for(let k=1;k<=r.rounds;k++)r.ex.forEach((e,i)=>{p.push({t:'WORK',n:e.name||'Ejercicio',d:e.dur,k});const last=i===r.ex.length-1;const fin=last&&k===r.rounds;if(!fin&&e.rest>0)p.push({t:'REST',n:'Descanso',d:e.rest,k});if(last&&k<r.rounds&&r.roundRest>0)p.push({t:'ROUND REST',n:'Descanso de ronda',d:r.roundRest,k})});return p.filter(x=>x.d>0)}
 const total=r=>build(r).reduce((a,p)=>a+p.d,0);
 
 let ac;
@@ -153,7 +154,7 @@ function App(){
       <input type="text" value=${r.name} key=${r.id} onChange=${e=>upd({name:e.target.value})} onBlur=${e=>{if(!e.target.value.trim())upd({name:'Sin nombre'})}}/>
       <div class="row" style=${{marginTop:'.8rem',gap:'1.5rem'}}>
         <div><label class="l">Rondas</label><input type="number" min="1" max="99" value=${r.rounds} onFocus=${e=>e.target.select()} onChange=${e=>upd({rounds:Math.min(99,Math.max(1,parseInt(e.target.value,10)||1))})}/></div>
-        <div><label class="l">Descanso entre rondas</label><${TimeInput} v=${r.roundRest} on=${v=>upd({roundRest:v})}/></div>
+        <div><label class="l">Descanso extra entre rondas</label><${TimeInput} v=${r.roundRest} on=${v=>upd({roundRest:v})}/></div>
       </div>
     </div>
     <div class="card">
@@ -166,7 +167,7 @@ function App(){
         <span></span>
         <div class="row" style=${{gap:'1rem'}}>
           <div><label class="l">Duración</label><${TimeInput} v=${e.dur} on=${v=>updEx(e.id,{dur:v})}/></div>
-          <div><label class="l">${last?'Descanso (usa el de ronda)':'Descanso'}</label><${TimeInput} v=${e.rest} dis=${last} on=${v=>updEx(e.id,{rest:v})}/></div>
+          <div><label class="l">Descanso</label><${TimeInput} v=${e.rest} on=${v=>updEx(e.id,{rest:v})}/></div>
           <div class="row" style=${{marginLeft:'auto'}}><button class="sm" onClick=${()=>move(i,i-1)} aria-label="Subir">▲</button><button class="sm" onClick=${()=>move(i,i+1)} aria-label="Bajar">▼</button><button class="sm dng" onClick=${()=>upd({ex:r.ex.filter(x=>x.id!==e.id)})} aria-label="Eliminar">✕</button></div>
         </div></div>`})}
       <button class="sm" onClick=${()=>upd({ex:[...r.ex,{id:uid(),name:'Ejercicio '+(r.ex.length+1),dur:45,rest:15}]})}>+ Agregar ejercicio</button>
